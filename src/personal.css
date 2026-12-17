@@ -1,0 +1,472 @@
+body {
+  color: var(--text);
+  background: var(--base);
+}
+.primary {
+  color: var(--primaryInk);
+  background: var(--primary);
+}
+.primary:hover {
+  background: color-mix(in srgb, var(--primary) 87%, var(--primaryInk));
+}
+dialog input[type="checkbox"] {
+  accent-color: var(--primary);
+}
+.paletteHead,
+.palette,
+.padTitle,
+.padBar,
+.padFoot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.paletteHead {
+  margin: 18px 0 10px;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+}
+.palette {
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px;
+  background: var(--field);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.palette button {
+  background: var(--swatch);
+  color: #17181c;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+.palette button .ico {
+  font-weight: 700;
+  font-size: 14px;
+  visibility: hidden;
+}
+.palette button[aria-pressed="true"] .ico {
+  visibility: visible;
+}
+.palette button[aria-pressed="true"],
+.palette button:hover {
+  outline: 2px solid var(--swatch);
+  outline-offset: 3px;
+}
+.customTint {
+  margin-left: auto;
+  cursor: pointer;
+}
+dialog .palette input[type="color"] {
+  width: 43px;
+  height: 28px;
+  border: 1px solid var(--edge);
+  padding: 2px 3px;
+  cursor: pointer;
+}
+#extra .fields:has([data-pref]) {
+  gap: 2px 16px;
+}
+#extra label:has([data-pref]) {
+  cursor: pointer;
+}
+#extra input[data-pref] {
+  width: 15px;
+  height: 15px;
+}
+#actions {
+  position: sticky;
+  bottom: -23px;
+  padding: 12px 0 17px;
+  background: var(--sheet);
+  border-top: 1px solid var(--line);
+  margin-bottom: -18px;
+}
+#discardNote {
+  margin-right: auto;
+  order: -1;
+}
+#space {
+  position: relative;
+  isolation: isolate;
+}
+#snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+  contain: strict;
+}
+#snow i {
+  position: absolute;
+  top: -30px;
+  line-height: 1;
+  font-family: "Segoe UI Symbol";
+  font-style: normal;
+  color: #ecf6ff;
+  animation: drift linear infinite;
+}
+.light #snow i {
+  color: color-mix(in srgb, var(--accent) 68%, #345);
+}
+@keyframes drift {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0);
+  }
+  53% {
+    transform: translate3d(var(--drift), 53vh, 0) rotate(95deg);
+  }
+  100% {
+    transform: translate3d(0, 104vh, 0) rotate(185deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #snow i {
+    animation-play-state: paused;
+  }
+}
+
+#notepad {
+  --syn-key: #cf9bfa;
+  --syn-string: #ebb487;
+  --syn-num: #aed694;
+  --syn-comment: #80ab74;
+  --syn-type: #5ac9b8;
+  --syn-name: #9ad5fa;
+  --syn-call: #e3db9d;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  min-height: 0;
+  flex: none;
+  width: clamp(325px, var(--padWidth, 64%), calc(100% - 190px));
+  background: var(--base);
+  border-left: 1px solid var(--edge);
+  container-type: inline-size;
+}
+.light #notepad {
+  --syn-key: #8620aa;
+  --syn-string: #9e3631;
+  --syn-num: #126c44;
+  --syn-comment: #46734a;
+  --syn-type: #027569;
+  --syn-name: #124888;
+  --syn-call: #82642b;
+}
+#notepad.full {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  border-left: 0;
+}
+#padResize {
+  position: absolute;
+  left: -4px;
+  width: 7px;
+  top: 0;
+  bottom: 0;
+  cursor: ew-resize;
+  z-index: 5;
+  touch-action: none;
+}
+#padResize:hover,
+#padResize:active {
+  background: var(--accent);
+  opacity: 0.65;
+}
+#notepad.full #padResize {
+  display: none;
+}
+.padTop,
+#editTabs,
+.padFoot,
+.padBar {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.padTop {
+  height: 39px;
+  background: var(--field);
+  border-bottom: 1px solid var(--line);
+}
+.padTop .icon,
+.padBar .icon {
+  width: 29px;
+  height: 29px;
+}
+.padTop .ico,
+.padBar .ico {
+  font-size: 14px;
+}
+#padWindow {
+  padding: 0 6px;
+  flex: none;
+}
+#editTabs {
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+}
+#editTabs button {
+  height: 100%;
+  border-radius: 0;
+  border: none;
+  border-right: 1px solid var(--line);
+  padding: 0 9px 0 13px;
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 215px;
+  gap: 9px;
+}
+#editTabs button.chosen {
+  color: var(--text);
+  background: var(--base);
+  box-shadow: inset 0 2px var(--accent);
+}
+.docBadge {
+  font:
+    bold 12px Consolas,
+    monospace;
+  flex: none;
+}
+.light .docBadge {
+  filter: brightness(0.64);
+}
+.edTab b {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 4px;
+  line-height: 1;
+  font-weight: 400;
+}
+.edTab b::after {
+  content: "×";
+  font-size: 16px;
+}
+.edTab b.unsaved:not(:hover)::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.edTab b:hover {
+  background: var(--hover);
+}
+.padBar {
+  height: 42px;
+  gap: 3px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+}
+.padBar .primary {
+  height: 27px;
+  font-size: 12px;
+  padding: 0 10px;
+  gap: 6px;
+}
+.editorPath {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 0 7px;
+  direction: rtl;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.padFoot {
+  height: 30px;
+  background: var(--side);
+  border-top: 1px solid var(--line);
+  padding: 0 13px;
+  color: var(--muted);
+  font-size: 11.5px;
+  gap: 15px;
+}
+.padFoot button {
+  color: var(--muted);
+  height: 25px;
+  font-size: inherit;
+  padding: 0 5px;
+}
+#noteLang,
+.dirty #noteState {
+  color: var(--accent);
+}
+#noteLang {
+  white-space: nowrap;
+}
+@container (max-width:435px) {
+  #noteFormat {
+    display: none;
+  }
+  .padBar {
+    gap: 1px;
+    padding: 0 5px;
+  }
+  .padFoot {
+    gap: 6px;
+  }
+  .editorPath {
+    visibility: hidden;
+  }
+}
+#paper {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  user-select: text;
+  cursor: text;
+}
+#paper .cm-editor {
+  height: 100%;
+  background: var(--base);
+  color: var(--text);
+  outline: none;
+  font-size: 14px;
+  caret-color: var(--accent);
+}
+#paper .cm-scroller {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  line-height: 1.65;
+  overflow: auto;
+}
+#paper .cm-content {
+  caret-color: var(--accent);
+  padding: 12px 0 48px;
+  font-variant-ligatures: none;
+}
+#paper .cm-line {
+  padding: 0 12px 0 9px;
+}
+#paper .cm-gutters {
+  background: var(--base);
+  color: var(--dim);
+  border-right: 1px solid var(--line);
+  user-select: none;
+}
+#paper .cm-lineNumbers .cm-gutterElement {
+  min-width: 37px;
+  padding: 0 6px 0 11px;
+  font-size: 12px;
+}
+#paper .cm-foldGutter .cm-gutterElement {
+  padding: 0 4px;
+}
+#paper .cm-cursor,
+#paper .cm-dropCursor {
+  border-left: 2px solid var(--accent);
+}
+#paper .cm-activeLine,
+#paper .cm-activeLineGutter {
+  background: color-mix(in srgb, var(--hover) 55%, transparent);
+}
+#paper .cm-activeLineGutter {
+  color: var(--text);
+}
+#paper .cm-selectionBackground {
+  background: var(--active);
+}
+#paper .cm-focused .cm-selectionBackground {
+  background: color-mix(in srgb, var(--accent) 30%, var(--base));
+}
+#paper .cm-selectionMatch,
+#paper .cm-matchingBracket,
+#paper .cm-searchMatch {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  outline: 1px solid var(--outline);
+}
+#paper .cm-searchMatch-selected {
+  outline-color: var(--accent);
+}
+#paper .cm-placeholder {
+  color: var(--dim);
+}
+#paper .cm-tooltip,
+#paper .cm-panels {
+  background: var(--side);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  font:
+    12px "Segoe UI",
+    sans-serif;
+}
+#paper .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  color: var(--text);
+  background: var(--active);
+}
+#paper .cm-tooltip-autocomplete ul {
+  font:
+    13px/1.6 Consolas,
+    monospace;
+}
+#paper .cm-panel {
+  padding: 7px 32px 7px 8px;
+  cursor: default;
+}
+#paper .cm-panel input[type="checkbox"] {
+  accent-color: var(--primary);
+}
+#paper .cm-panel input[type="text"] {
+  width: min(160px, 43cqw);
+  height: 26px;
+  font-size: 12px;
+  border: 1px solid var(--edge);
+  background: var(--field);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 0 6px;
+}
+#paper .cm-panel button {
+  display: inline-flex;
+  text-transform: capitalize;
+  background: var(--hover);
+  border: 0;
+  border-radius: 5px;
+  padding: 0 7px;
+  height: 25px;
+  font:
+    12px "Segoe UI",
+    sans-serif;
+  color: var(--text);
+  vertical-align: middle;
+}
+#paper .cm-panel button:hover {
+  background: var(--active);
+}
+#paper .cm-panel label {
+  white-space: nowrap;
+}
+#paper .cm-panel button[name="close"] {
+  top: 8px;
+  right: 6px;
+}
+#paper .cm-foldPlaceholder {
+  background: var(--wash);
+  border: 1px solid var(--outline);
+  color: var(--accent);
+}
+@media (max-width: 850px) {
+  #notepad {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 3;
+    width: calc(100% - 180px);
+    box-shadow: -6px 0 25px #0002;
+  }
+  #padResize {
+    display: none;
+  }
+}

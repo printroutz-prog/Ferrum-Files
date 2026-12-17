@@ -1,0 +1,27 @@
+[package]
+name = "ferrum-files"
+version = "0.3.3"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[dependencies]
+webview2-com = "0.38.2"
+windows61 = {package="windows",version="0.61.3",features=["Win32_System_Com","Win32_UI_Shell"]}
+wry = { version = "0.54", default-features = false, features = ["drag-drop"] }
+tao = "0.38"
+serde_json = "1"
+base64 = "0.22"
+dirs = "6"
+windows = { version="0.62.2", features=["Data_Pdf","Storage_Streams","Foundation","Win32_System_WinRT"] }
+zip = {version="4.6",default-features=false,features=["deflate"]}
+windows-sys = {version="0.61", features=["Win32_UI_Controls_Dialogs","Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_System_DataExchange","Win32_System_Memory","Win32_Storage_FileSystem","Win32_System_Ole","Win32_Graphics_Dwm"]}
+
+[build-dependencies]
+winres = "0.1"
+
+[profile.release]
+strip = true
+opt-level = "s"
+
+
+
