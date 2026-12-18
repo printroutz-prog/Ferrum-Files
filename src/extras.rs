@@ -334,6 +334,23 @@ mod tests {
         let dst = root.join("Archive");
         change(p, "Archive", "mkdir").unwrap();
         fs::write(&src, b"Hello!").unwrap();
+        // A download can keep an older modification date from the server.
+        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(946684800);
+        fs::File::options()
+            .write(true)
+            .open(&src)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        let listing = list(p, "", true, &flag).unwrap();
+        let sample = listing["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r[0] == "Sample.txt")
+            .unwrap();
+        assert_eq!(sample[3], 946684800000_u64);
+        assert!(sample[6].as_u64().unwrap() > sample[3].as_u64().unwrap());
         assert_eq!(preview(src.to_str().unwrap(), 0).unwrap()["text"], "Hello!");
         assert!(checked_name("../x").is_err());
         assert!(checked_name("AUX.txt").is_err());

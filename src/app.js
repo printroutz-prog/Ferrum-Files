@@ -213,6 +213,8 @@ function toast(msg) {
 }
 window.onunhandledrejection = (e) => toast(e.reason);
 const defaults = {
+  restore: true,
+  thumbnails: true,
   accent: "#f58d50",
   snow: false,
   noteWrap: false,
@@ -294,6 +296,15 @@ function selected(a = cur) {
       ? [a.byPath?.get(a.sel.values().next().value)].filter(Boolean)
       : a.rows.filter((r) => a.sel.has(r.path));
 }
+function inDownloads(a) {
+  const path = places.find((p) => p[2] === "down")?.[1];
+  return (
+    !!path &&
+    !a.global &&
+    !a.tag &&
+    same(a.path.replace(/\\$/, ""), path.replace(/\\$/, ""))
+  );
+}
 function pane(path) {
   return {
     id: ++serial,
@@ -306,8 +317,11 @@ function pane(path) {
     all: [],
     back: [],
     next: [],
-    sort: "name",
-    dir: 1,
+    folderOrder: { key: "name", dir: 1 },
+    downloadOrder: { key: "created", dir: -1 },
+    get order() {
+      return inDownloads(this) ? this.downloadOrder : this.folderOrder;
+    },
     scroll: 0,
     token: 0,
     grid: prefs.grid,
@@ -323,10 +337,23 @@ function newTab(p = home) {
 }
 function activate(t) {
   if (!t) return;
+  const switching = tab !== t;
   tab = t;
   cur = t.active;
   $("#search").value = cur.q;
   render();
+  if (switching)
+    for (const a of t.panes)
+      if (
+        a.baseline &&
+        !a.q &&
+        !a.filter &&
+        !a.global &&
+        !a.tag &&
+        !a.busy &&
+        !a.sizing
+      )
+        load(a, false, true);
 }
 function closeTab(t = tab) {
   if (processing) return toast("Wait for the file operation to finish.");
@@ -370,7 +397,13 @@ function split() {
   }
 }
 function snap(a) {
-  return { path: a.path, q: a.q, tag: a.tag, global: a.global };
+  return {
+    path: a.path,
+    q: a.q,
+    tag: a.tag,
+    global: a.global,
+    filter: a.filter,
+  };
 }
 function go(p, a = cur, extras = {}, history = true) {
   if (!p) return;
@@ -380,10 +413,19 @@ function go(p, a = cur, extras = {}, history = true) {
   }
   Object.assign(
     a,
-    { path: p, q: "", global: false, tag: "", scroll: 0, anchor: -1 },
+    {
+      path: p,
+      q: "",
+      global: false,
+      tag: "",
+      filter: null,
+      scroll: 0,
+      anchor: -1,
+    },
     extras,
   );
   a.sel.clear();
+  a.downloadOrder = { key: "created", dir: -1 };
   a.all = [];
   a.rows = [];
   a.baseline = [];
@@ -398,7 +440,7 @@ function historyGo(next) {
   const s = src.pop();
   go(s.path, a, s, false);
 }
-function entry([name, dir, size, time, folderPath, hidden], a) {
+function entry([name, dir, size, time, folderPath, hidden, created], a) {
   const ext =
     name.lastIndexOf(".") > 0 ? name.split(".").pop().toLowerCase() : "";
   const path = join(folderPath || a.path, name);
@@ -408,6 +450,7 @@ function entry([name, dir, size, time, folderPath, hidden], a) {
     dir,
     size: dir ? null : size,
     time,
+    created,
     hidden,
     folderPath,
     type: dir
@@ -431,12 +474,13 @@ async function load(a = cur, reset = false, poll = false) {
     const opts = {
       path: a.path,
       q: a.q,
+      filter: a.filter,
       hidden: prefs.hidden,
       channel: a.id * 2,
       reset,
     };
     let result;
-    if (!a.tag && !a.global && a.q) {
+    if (!a.tag && !a.global && a.q && !a.filter) {
       const q = a.q.toLowerCase().trim().split(/\s+/);
       a.all = (a.baseline || []).filter((r) =>
         q.every((t) => r.name.toLowerCase().includes(t)),
@@ -459,7 +503,7 @@ async function load(a = cur, reset = false, poll = false) {
       a.path = result.path.replace(/\\$/, "").replace(/^([a-z]:)$/i, "$1\\");
     a.all = result.rows.map((r) => entry(r, a));
     a.skipped = result.skipped;
-    if (!a.global && !a.tag && !a.q) a.baseline = a.all;
+    if (!a.global && !a.tag && !a.q && !a.filter) a.baseline = a.all;
     if (a.global) {
       a.note =
         (result.running ? "Indexing " : "Indexed ") +
@@ -480,18 +524,30 @@ async function load(a = cur, reset = false, poll = false) {
     if (tab.panes.includes(a)) {
       if (poll) {
         draw(a);
-        status();
+        if (a === cur) {
+          tools();
+          status();
+          preview();
+        }
       } else render();
     }
   }
 }
 function sortRows(a) {
+  const cursorPath = a.rows[a.cursor]?.path;
+  const anchorPath = a.rows[a.anchor]?.path;
   a.rows = a.all.filter(
     (r) => !a.tag || r.name.toLowerCase().includes(a.q.toLowerCase()),
   );
   a.byPath = new Map(a.rows.map((r) => [r.path, r]));
-  const k = a.sort;
+  const { key: k, dir } = a.order;
+  a.layout = null;
   a.rows.sort((x, y) => {
+    if (k === "created") {
+      if ((x.created == null) !== (y.created == null))
+        return x.created == null ? 1 : -1;
+      return (x.created - y.created) * dir || coll.compare(x.name, y.name);
+    }
     if (k !== "size" && x.dir !== y.dir) return x.dir ? -1 : 1;
     if (k === "size" && (x.size == null) !== (y.size == null))
       return x.size == null ? 1 : -1;
@@ -501,12 +557,24 @@ function sortRows(a) {
       k === "time" || k === "size"
         ? (x[k] || 0) - (y[k] || 0)
         : coll.compare(x[k], y[k]);
-    return cmp * a.dir || coll.compare(x.name, y.name);
+    return cmp * dir || coll.compare(x.name, y.name);
   });
+  if (cursorPath)
+    a.cursor = Math.max(
+      0,
+      a.rows.findIndex((r) => r.path === cursorPath),
+    );
+  if (anchorPath) a.anchor = a.rows.findIndex((r) => r.path === anchorPath);
 }
 function sort(k) {
-  cur.dir = cur.sort === k ? -cur.dir : ["size", "time"].includes(k) ? -1 : 1;
-  cur.sort = k;
+  const order = cur.order;
+  order.dir =
+    order.key === k
+      ? -order.dir
+      : ["size", "time", "created"].includes(k)
+        ? -1
+        : 1;
+  order.key = k;
   sortRows(cur);
   cur.scroll = 0;
   if (
@@ -539,7 +607,7 @@ async function sizes(a = cur) {
     if (!info || token !== a.token || !a.sizing) return;
     r.size = info.size;
     r.partial = !!info.skipped;
-    if (a.sort === "size" && (i === queue.length - 1 || i % 10 === 0))
+    if (a.order.key === "size" && (i === queue.length - 1 || i % 10 === 0))
       sortRows(a);
     if (tab.panes.includes(a)) draw(a);
   }
@@ -555,7 +623,7 @@ function searchInput() {
   a.q = value;
   a.scroll = 0;
   a.sel.clear();
-  $("#clear").hidden = !value;
+  $("#clear").hidden = !value && !a.filter;
   timer = setTimeout(
     () => {
       if (a.q === value) {
@@ -615,18 +683,25 @@ function render() {
               ["name", "Name", ""],
               ["size", "Size", "size"],
               ["type", "Type", "kind"],
-              ["time", "Modified", "date"],
+              inDownloads(a) && a.order.key !== "time"
+                ? ["created", "Downloaded", "date"]
+                : ["time", "Modified", "date"],
             ]
               .map(
                 ([k, text, c]) =>
                   '<button class="' +
                   c +
-                  (a.sort === k ? " sorted" : "") +
+                  (a.order.key === k ? " sorted" : "") +
                   '" data-do="sort:' +
                   k +
+                  (k === "created"
+                    ? '" title="Estimated from the Windows creation date'
+                    : "") +
                   '">' +
                   text +
-                  (a.sort === k ? icon(a.dir === 1 ? "rise" : "arrow") : "") +
+                  (a.order.key === k
+                    ? icon(a.order.dir === 1 ? "rise" : "arrow")
+                    : "") +
                   "</button>",
               )
               .join("") +
@@ -659,6 +734,8 @@ function render() {
   preview();
 }
 function chromeUI() {
+  syncWatches();
+  scheduleSession();
   $("#tabs").innerHTML = tabs
     .map(
       (t, i) =>
@@ -703,7 +780,8 @@ function chromeUI() {
     "Search scope",
   );
   $("#clear").innerHTML = btn("clear", "close", "Clear search");
-  $("#clear").hidden = !cur.q;
+  $("#clear").hidden = !cur.q && !cur.filter;
+  $("#find").classList.toggle("filtered", !!cur.filter);
 }
 function address() {
   const el = $("#address");
@@ -796,6 +874,9 @@ function sidebar() {
   $("#side").innerHTML =
     '<div class="caption">Favourites</div>' +
     places.map((a) => navItem(...a)).join("") +
+    '<button class="side" data-do="bin">' +
+    icon("delete") +
+    "<span>Recycle Bin</span></button>" +
     prefs.pins.map((p) => navItem(label(p), p, "folder")).join("") +
     '<div class="caption">Devices</div><button class="side ' +
     (cur.global ? "on" : "") +
@@ -900,6 +981,14 @@ function tools() {
       "optional " + (cur.sizing ? "on" : ""),
       cur.global || !!cur.tag,
     ) +
+    btn(
+      "advanced",
+      "search",
+      "Advanced search · Ctrl+Shift+S",
+      "",
+      cur.filter ? "on" : "optional",
+      !!(cur.global || cur.tag),
+    ) +
     btn("sort", "sort", "Sort files", "Sort", "narrow") +
     '<div class="seg">' +
     btn("list", "list", "Details view", "", cur.grid ? "" : "on") +
@@ -921,6 +1010,7 @@ function status() {
     n = a.sel.size,
     notes = [
       a.sizing ? "Sizing " + a.progress : "",
+      a.filter ? "Advanced filters on" : "",
       a.note,
       a.skipped ? a.skipped + " skipped" : "",
     ]
@@ -944,6 +1034,14 @@ function status() {
     '<span class="trunc">' +
     esc(notes || (!a.tag && !a.global ? a.path : "")) +
     "</span>" +
+    (transferJob
+      ? btn(
+          "transfers",
+          "send",
+          "Show transfers",
+          transferJob.running ? "Transferring…" : "Transfers",
+        )
+      : "") +
     (a.global ? btn("stopIndex", "stop", "Clear index", "Clear index") : "") +
     sep +
     btn(
@@ -954,11 +1052,68 @@ function status() {
       prefs.hidden ? "on" : "",
     );
 }
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+function localDay(time) {
+  return time == null ? null : new Date(time).setHours(0, 0, 0, 0);
+}
+function dayLabel(day) {
+  if (day == null) return "Date unknown";
+  const today = new Date();
+  const prefix =
+    day === localDay(today)
+      ? "Today · "
+      : day === localDay(today.setDate(today.getDate() - 1))
+        ? "Yesterday · "
+        : "";
+  return prefix + dayFormat.format(day);
+}
+// Keep headings out of the file indices used by selection and file commands.
+// Each day starts a fresh grid line, even when the previous one was only partly full.
+function downloadLayout(rows, cols, h) {
+  const lines = [],
+    lineOf = [];
+  const heading = prefs.compact ? 32 : 40;
+  let height = 0;
+  for (let first = 0; first < rows.length;) {
+    const day = localDay(rows[first].created);
+    let end = first + 1;
+    while (end < rows.length && localDay(rows[end].created) === day) end++;
+    height += heading;
+    for (let i = first; i < end; i += cols) {
+      const last = Math.min(i + cols, end);
+      for (let j = i; j < last; j++) lineOf.push(lines.length);
+      lines.push({
+        first: i,
+        last,
+        top: height,
+        day,
+        count: i === first ? end - first : 0,
+      });
+      height += h;
+    }
+    first = end;
+  }
+  return { lines, lineOf, height, heading, cols, h };
+}
+function firstVisibleLine(lines, offset) {
+  let lo = 0,
+    hi = lines.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (lines[mid].top < offset) lo = mid + 1;
+    else hi = mid;
+  }
+  return Math.max(0, lo - 1);
+}
 function draw(a) {
   const el = a.canvas,
     box = a.list;
   if (!el || !el.isConnected) return;
-  const deep = a.tag || a.global || a.q;
+  const deep = a.tag || a.global || a.q || a.filter;
   if (a.error || !a.rows.length) {
     a.prevHTML = null;
     el.style.height = "100%";
@@ -1005,15 +1160,42 @@ function draw(a) {
           : 41;
   a.cols = cols;
   a.rh = h;
-  el.style.height = Math.ceil(a.rows.length / cols) * h + "px";
-  const first = Math.max(0, Math.floor(a.scroll / h) - 3) * cols,
+  const showCreated = inDownloads(a) && a.order.key !== "time";
+  if (
+    a.order.key === "created" &&
+    (a.layout?.cols !== cols || a.layout.h !== h)
+  )
+    a.layout = downloadLayout(a.rows, cols, h);
+  const layout = a.layout;
+  el.style.height =
+    (layout?.height ?? Math.ceil(a.rows.length / cols) * h) + "px";
+  let first = Math.max(0, Math.floor(a.scroll / h) - 3) * cols,
     last = Math.min(
       a.rows.length,
       (Math.ceil((a.scroll + box.clientHeight) / h) + 3) * cols,
     );
+  if (layout) {
+    const start = firstVisibleLine(layout.lines, a.scroll - 3 * h);
+    first = layout.lines[start].first;
+    last = a.rows.length;
+  }
   let html = "";
   for (let i = first; i < last; i++) {
+    const line = layout?.lines[layout.lineOf[i]];
+    if (line && line.top > a.scroll + box.clientHeight + 3 * h) break;
+    if (line?.count && i === line.first)
+      html +=
+        '<div class="download-day" role="heading" aria-level="2" style="top:' +
+        (line.top - layout.heading) +
+        "px;height:" +
+        layout.heading +
+        'px"><strong>' +
+        dayLabel(line.day) +
+        "</strong><span>" +
+        line.count +
+        "</span></div>";
     const r = a.rows[i],
+      date = showCreated ? r.created : r.time || null,
       info = (r.partial ? "≥ " : "") + bytes(r.size);
     html +=
       '<div data-row="' +
@@ -1023,18 +1205,20 @@ function draw(a) {
       (a.sel.has(r.path) ? " selected" : "") +
       (r.hidden || cut.includes(r.path) ? " faded" : "") +
       '" style="top:' +
-      Math.floor(i / cols) * h +
+      (line ? line.top : Math.floor(i / cols) * h) +
       "px;height:" +
       (h - 1) +
       "px;left:" +
-      ((i % cols) * 100) / cols +
+      ((line ? i - line.first : i % cols) * 100) / cols +
       "%;width:" +
       100 / cols +
       '%" title="' +
       esc(r.path + (r.partial ? " · Some locations skipped" : "")) +
       '">' +
       (a.grid ? "" : '<div class="cell">') +
-      '<div class="fileIcon">' +
+      (a.grid
+        ? '<div class="fileIcon" data-version="' + (r.time || 0) + '">'
+        : '<div class="fileIcon">') +
       art(r) +
       '</div><span class="name">' +
       esc(r.name) +
@@ -1055,13 +1239,14 @@ function draw(a) {
           '</div><div class="cell kind">' +
           esc(r.type) +
           '</div><div class="cell date">' +
-          (r.time ? fmt.format(r.time) : "—") +
+          (date != null ? fmt.format(date) : "—") +
           "</div>") +
       "</div>";
   }
   if (a.prevHTML !== html || el.childNodes.length === 0) {
     el.innerHTML = html;
     a.prevHTML = html;
+    showThumbnails(a);
   }
 }
 function select(a, i, ctrl = false, shift = false) {
@@ -1308,6 +1493,8 @@ function context(e) {
         ["doc", "New file", "touch"],
         ["paste", "Paste", "paste", "Ctrl+V"],
         ["refresh", "Refresh", "refresh", "F5"],
+        ["restore", "Undo last file operation", "undo", "Ctrl+Z"],
+        ["search", "Advanced search…", "advanced"],
         ["size", "Calculate folder sizes", "sizes"],
         ...pathMenu(cur.path),
       ],
@@ -1348,12 +1535,20 @@ function context(e) {
                       ],
                 ]),
             ["folder", "Open containing folder", () => go(parent(r.path))],
+            ["info", "Properties…", "properties", "Alt+Enter"],
+            ...(!r.dir && /\.zip$/i.test(r.name)
+              ? [
+                  ["folder", "Browse ZIP", "browseZip"],
+                  ["down", "Extract ZIP…", "extractZip"],
+                ]
+              : []),
             null,
           ]
         : []),
       ["cut", "Cut", "cut", "Ctrl+X"],
       ["copy", "Copy", "copy", "Ctrl+C"],
       ["link", "Copy as path", "path"],
+      ["file", "Create ZIP…", "makeZip"],
       ...(prefs.transferMenu && tab.panes.length === 2
         ? [
             ["send", "Copy to other pane", "transfer", "F6"],
@@ -1435,6 +1630,8 @@ async function settings() {
       "Browsing",
       [
         ["single", "Reuse this window for new launches"],
+        ["restore", "Restore tabs and split panes on launch"],
+        ["thumbnails", "Image and video thumbnails in grid view"],
         ["editOnOpen", "Open text and code in Ferrum Editor"],
         ["hidden", "Show hidden and system items"],
       ],
@@ -1677,7 +1874,9 @@ async function bulk(rows) {
   if (result?.length)
     await perform(
       async () => {
-        remap(await api("bulk", { plan: result }));
+        const pairs = await api("bulk", { plan: result });
+        remap(pairs);
+        await recordPaths("bulk rename", pairs);
       },
       "Renamed " + result.length + " items",
     );
@@ -1715,10 +1914,7 @@ async function transfer(files, path, moving = false) {
     )) == null
   )
     return;
-  await perform(
-    () => api("transfer", { files, path, moving }),
-    moving ? "Items moved" : "Items copied",
-  );
+  return runTransfer(files, path, moving);
 }
 function externalDrop(files, x, y) {
   const p = document
@@ -1756,6 +1952,32 @@ async function action(id, el) {
   if (["mkdir", "touch", "paste", "mark"].includes(cmd) && (a.global || a.tag))
     return;
   switch (cmd) {
+    case "updates":
+      return showUpdates();
+    case "undo":
+      return undoFiles();
+    case "advanced":
+      return advancedSearch(a);
+    case "properties":
+      if (r) return api("properties", { path: r.path });
+      return;
+    case "bin":
+      return recycleManager();
+    case "makeZip":
+      if (rows.length) return makeZip(rows);
+      return;
+    case "extractZip":
+      if (r) return extractZip(r);
+      return;
+    case "browseZip":
+      if (r) return browseZip(r);
+      return;
+    case "transfers":
+    case "hideTransfer":
+    case "retryTransfer":
+    case "toggleTransfer":
+    case "cancelTransfer":
+      return controlJob(cmd);
     case "min":
     case "max":
     case "close":
@@ -1810,6 +2032,7 @@ async function action(id, el) {
         ["sort", "Name", "sort:name"],
         ["size", "Size", "sort:size"],
         ["file", "Type", "sort:type"],
+        ...(inDownloads(a) ? [["down", "Downloaded", "sort:created"]] : []),
         ["recent", "Modified", "sort:time"],
       ]);
     case "list":
@@ -1834,6 +2057,9 @@ async function action(id, el) {
             $("#search").focus();
           },
         ],
+        ...(!a.global && !a.tag
+          ? [["search", "Advanced search…", "advanced", "Ctrl+Shift+S"]]
+          : []),
         ["pc", "Search this PC", "global", "Ctrl+Shift+F"],
         ["tag", "Search tags…", "findTag"],
       ]);
@@ -1850,6 +2076,7 @@ async function action(id, el) {
       return;
     }
     case "clear":
+      a.filter = null;
       $("#search").value = "";
       searchInput();
       $("#search").focus();
@@ -1865,6 +2092,7 @@ async function action(id, el) {
         preview();
       }
       if (r.dir) return go(r.path);
+      if (/\.zip$/i.test(r.name)) return browseZip(r);
       if (opensInEditor(r)) return openInPad(r.path);
       return api("open", { path: r.path });
     case "space":
@@ -1905,6 +2133,17 @@ async function action(id, el) {
       return transfer(files, other.path, cmd === "move");
     case "more":
       return dropdown(el, [
+        [
+          "restore",
+          "Undo " + (historyOps.at(-1)?.label || "file operation"),
+          "undo",
+          "Ctrl+Z",
+        ],
+        ["send", "Transfer manager", "transfers"],
+        ["delete", "Recycle Bin", "bin"],
+        ...(!a.global && !a.tag
+          ? [["search", "Advanced search…", "advanced", "Ctrl+Shift+S"]]
+          : []),
         ["notepad", "Ferrum Editor", "notepad", "Ctrl+Alt+N"],
         ["info", "Editor licences", "noteLicenses"],
         ["size", "Calculate folder sizes", "sizes"],
@@ -1916,7 +2155,10 @@ async function action(id, el) {
           "hidden",
           "Ctrl+H",
         ],
-        ["sort", "Sort by date", "sort:time"],
+        inDownloads(a)
+          ? ["down", "Sort by download date", "sort:created"]
+          : ["sort", "Sort by date", "sort:time"],
+        ["recent", "What’s new", "updates"],
         ["settings", "Settings", "settings"],
       ]);
     case "new":
@@ -1938,11 +2180,10 @@ async function action(id, el) {
             ? "Ready to move"
             : files.length + " copied",
       );
-    case "paste":
-      return perform(async () => {
-        await api("paste", { path: a.path });
-        cut = [];
-      }, "Paste complete");
+    case "paste": {
+      const clip = await api("clipboardFiles");
+      return runTransfer(clip.files, a.path, clip.moving, clip.seq);
+    }
     case "delete":
       if (
         (await dialog(
@@ -1986,6 +2227,9 @@ async function action(id, el) {
             name: value,
           });
           if (rename) remap([[r.path, dest]]);
+          await recordPaths(rename ? "rename" : "creation", [
+            [rename ? r.path : null, dest],
+          ]);
           a.sel = new Set([dest]);
         },
         rename ? "Renamed" : "Created",
@@ -2095,13 +2339,14 @@ document.onkeydown = (e) => {
     if (large) return run("hidePreview");
     if (input) {
       if (e.target === $("#search")) {
+        cur.filter = null;
         e.target.value = "";
         searchInput();
       }
       e.target.blur();
       return;
     }
-    if (cur.q) return run("clear");
+    if (cur.q || cur.filter) return run("clear");
     select(cur, -1);
     return;
   }
@@ -2139,6 +2384,8 @@ document.onkeydown = (e) => {
       );
     }
     const key = {
+      z: "undo",
+      s: e.shiftKey ? "advanced" : null,
       t: e.shiftKey ? "tag" : "tab",
       w: "closeTab",
       n: e.shiftKey ? "mkdir" : "tab",
@@ -2154,6 +2401,7 @@ document.onkeydown = (e) => {
   }
   if (e.altKey) {
     const key = {
+      enter: "properties",
       arrowleft: "back",
       arrowright: "next",
       arrowup: "up",
@@ -2177,20 +2425,32 @@ document.onkeydown = (e) => {
   if (k.startsWith("arrow") && a.rows.length) {
     e.preventDefault();
     const step = {
-        arrowup: -a.cols,
-        arrowdown: a.cols,
-        arrowleft: -1,
-        arrowright: 1,
-      }[k],
-      i = Math.max(
-        0,
-        Math.min(a.rows.length - 1, a.sel.size ? (a.cursor || 0) + step : 0),
-      );
-    select(a, i, false, e.shiftKey);
-    const y = Math.floor(i / a.cols) * a.rh;
-    if (y < a.scroll) a.list.scrollTop = y;
-    else if (y + a.rh > a.scroll + a.list.clientHeight)
-      a.list.scrollTop = y + a.rh - a.list.clientHeight;
+      arrowup: -a.cols,
+      arrowdown: a.cols,
+      arrowleft: -1,
+      arrowright: 1,
+    }[k];
+    const cursor = a.cursor || 0;
+    let target = a.sel.size
+      ? Math.max(0, Math.min(a.rows.length - 1, cursor + step))
+      : 0;
+    const layout = a.layout;
+    if (layout && a.sel.size && (k === "arrowup" || k === "arrowdown")) {
+      const index = layout.lineOf[cursor];
+      const next = layout.lines[index + Math.sign(step)];
+      if (next)
+        target = Math.min(
+          next.last - 1,
+          next.first + cursor - layout.lines[index].first,
+        );
+    }
+    select(a, target, false, e.shiftKey);
+    const line = layout?.lines[layout.lineOf[target]];
+    const y = line ? line.top : Math.floor(target / a.cols) * a.rh;
+    const top = line?.count ? y - layout.heading : y;
+    if (top < a.scroll) a.list.scrollTop = top;
+    else if (y + a.rh + 6 > a.scroll + a.list.clientHeight)
+      a.list.scrollTop = y + a.rh + 6 - a.list.clientHeight;
   }
 };
 async function boot() {
@@ -2228,7 +2488,8 @@ async function boot() {
   places = data.places;
   home = places[0][1];
   Object.assign(prefs, data.prefs || {});
-  const listing = newTab(data.start || home);
+  const listing = startTabs(data.start);
+  recoverEditor().catch(toast);
   const storage = api("drives").then((items) => {
     disks = items;
     sidebar();
@@ -2250,6 +2511,7 @@ async function boot() {
         !a.sizing &&
         !a.global &&
         !a.q &&
+        !a.filter &&
         !a.tag &&
         !a.rows.some((r) => r.dir && r.size != null)
       )

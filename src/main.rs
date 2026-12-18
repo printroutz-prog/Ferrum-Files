@@ -37,9 +37,12 @@ fn app_html(light: bool) -> String {
     include_str!("index.html")
         .replace("/*STYLE*/", include_str!("style.css"))
         .replace("/*CODE*/", include_str!("app.js"))
+        .replace("/*WORKSPACE*/", include_str!("workspace.js"))
+        .replace("/*WORKSTYLE*/", include_str!("workspace.css"))
         .replace("/*NOTES*/", include_str!("personal.js"))
         .replace("/*PERSONAL*/", include_str!("personal.css"))
         .replace("/*COLLAPSE*/", include_str!("collapse.js"))
+        .replace("/*UPDATES*/", &include_str!("updates.json").replace('<', r"\u003c"))
         .replace("__VERSION__", env!("CARGO_PKG_VERSION"))
         .replace("__SURFACE__", &format!("#{r:02x}{g:02x}{b:02x}"))
         .replace("__MARK__", &STANDARD.encode(include_bytes!("mark.png")))
@@ -264,7 +267,7 @@ fn main() {
                     }
                     _ => {
                         let channel = v["channel"].as_u64().unwrap_or(0);
-                        if matches!(cmd, "list" | "index" | "sizeOf") || cmd == "cancel" {
+                        if matches!(cmd, "list" | "index" | "sizeOf" | "watch") || cmd == "cancel" {
                             jobs.retain(|_, j| Arc::strong_count(j) > 1);
                             if let Some(old) = jobs.remove(&channel) {
                                 old.store(true, Ordering::Relaxed)
@@ -274,11 +277,11 @@ fn main() {
                             }
                         }
                         let cancel = Arc::new(AtomicBool::new(false));
-                        if matches!(cmd, "list" | "index" | "sizeOf") {
+                        if matches!(cmd, "list" | "index" | "sizeOf" | "watch") {
                             jobs.insert(channel, cancel.clone());
                         }
                         let tx = proxy.clone();
-                        let sync = matches!(cmd, "save" | "cut" | "copy" | "path");
+                        let sync = matches!(cmd, "save" | "cut" | "copy" | "path" | "drafts" | "control");
                         let action = move || {
                             let id = v["id"].as_u64().unwrap_or(0);
                             let data = match files::handle(hwnd, &v, &cancel) {

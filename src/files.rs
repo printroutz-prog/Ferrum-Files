@@ -16,12 +16,31 @@ use windows_sys::Win32::{
     UI::Shell::*,
 };
 
+#[path = "archives.rs"]
+mod archives;
 #[path = "extras.rs"]
 mod extras;
+#[cfg(test)]
+#[path = "features_test.rs"]
+mod features_test;
 #[path = "notes.rs"]
 mod notes;
+#[path = "shell.rs"]
+mod shell;
+#[path = "transfer.rs"]
+mod transfer;
+#[path = "workspace.rs"]
+mod workspace;
 use extras::*;
 type Out = Result<V, String>;
+#[cfg(test)]
+pub fn config() -> PathBuf {
+    std::env::current_dir()
+        .unwrap()
+        .join("target")
+        .join(format!("settings-test-{}", std::process::id()))
+}
+#[cfg(not(test))]
 pub fn config() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
@@ -125,6 +144,9 @@ fn drives() -> V {
     json!(items)
 }
 fn list(p: &str, q: &str, hidden: bool, cancel: &AtomicBool) -> Out {
+    filtered_list(p, q, hidden, cancel, &V::Null)
+}
+fn filtered_list(p: &str, q: &str, hidden: bool, cancel: &AtomicBool, filter: &V) -> Out {
     let root = std::path::absolute(p).map_err(err)?;
     let mut pending = vec![root.clone()];
     let mut rows = vec![];
@@ -132,6 +154,7 @@ fn list(p: &str, q: &str, hidden: bool, cancel: &AtomicBool) -> Out {
     let mut limited = false;
     let lower = q.to_lowercase();
     let terms = lower.split_whitespace().collect::<Vec<_>>();
+    let deep = !terms.is_empty() || filter.is_object();
     'walk: while let Some(folder) = pending.pop() {
         if cancel.load(Ordering::Relaxed) {
             return Ok(V::Null);
@@ -165,7 +188,7 @@ fn list(p: &str, q: &str, hidden: bool, cancel: &AtomicBool) -> Out {
                 continue;
             };
             let dir = attrs & 16 != 0;
-            if !terms.is_empty() {
+            if deep {
                 if dir && attrs & 1024 == 0 {
                     pending.push(f.path())
                 }
@@ -174,25 +197,32 @@ fn list(p: &str, q: &str, hidden: bool, cancel: &AtomicBool) -> Out {
                     continue;
                 }
             }
-            let time = m
-                .modified()
-                .ok()
-                .and_then(|v| v.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
+            let millis = |time: io::Result<std::time::SystemTime>| {
+                time.ok()
+                    .and_then(|v| v.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64)
+            };
+            let modified = millis(m.modified()).unwrap_or(0);
+            if filter.is_object() {
+                match workspace::matches_filter(filter, &f.path(), &m, modified, cancel) {
+                    Ok(true) => (),
+                    Ok(false) => continue,
+                    Err(_) => {
+                        skipped += 1;
+                        continue;
+                    }
+                }
+            }
             rows.push(json!([
                 name,
                 dir,
                 m.len(),
-                time,
-                if terms.is_empty() {
-                    None
-                } else {
-                    Some(&folder)
-                },
-                attrs & 2 != 0
+                modified,
+                if !deep { None } else { Some(&folder) },
+                attrs & 2 != 0,
+                millis(m.created())
             ]));
-            if !terms.is_empty() && rows.len() >= 5000 {
+            if deep && rows.len() >= 5000 {
                 limited = true;
                 break 'walk;
             }
@@ -479,7 +509,7 @@ fn set_clip(hwnd: isize, src: &[&str], action: &str) -> Out {
     }
     Ok(V::Null)
 }
-fn paste(hwnd: isize, dest: &str) -> Out {
+fn clipboard_files(hwnd: isize) -> Out {
     let mut files = vec![];
     let mut moving = false;
     let seq;
@@ -507,20 +537,18 @@ fn paste(hwnd: isize, dest: &str) -> Out {
         }
         seq = GetClipboardSequenceNumber();
     }
-    let result = shell_op(
-        hwnd,
-        &names(&json!(files))?,
-        dest,
-        if moving { FO_MOVE } else { FO_COPY },
-    )?;
-    if moving && let Ok(_clip) = Clipboard::open(hwnd) {
+    names(&json!(files))?;
+    Ok(json!({"files":files,"moving":moving,"seq":seq}))
+}
+fn finish_cut(hwnd: isize, seq: u32) -> Out {
+    if let Ok(_clip) = Clipboard::open(hwnd) {
         unsafe {
             if GetClipboardSequenceNumber() == seq {
                 EmptyClipboard();
             }
         }
     }
-    Ok(result)
+    Ok(V::Null)
 }
 pub fn handle(hwnd: isize, v: &V, cancel: &AtomicBool) -> Out {
     let cmd = v["cmd"].as_str().unwrap_or_default();
@@ -541,6 +569,28 @@ pub fn handle(hwnd: isize, v: &V, cancel: &AtomicBool) -> Out {
             fs::rename(tmp, config().join("settings.json")).map_err(err)?;
             Ok(V::Null)
         }
+        "watch" => workspace::watch(p()?, cancel),
+        "recover" => workspace::recover(),
+        "drafts" => workspace::drafts(v),
+        "properties" => shell::properties(hwnd, p()?),
+        "bin" => shell::bin(v),
+        "binSummary" => shell::summary(),
+        "emptyBin" => shell::empty_bin(hwnd, v),
+        "nativeBin" => shell::native_bin(hwnd),
+        "thumb" => shell::thumbnail(p()?),
+        "zipCreate" => archives::create(v),
+        "zipBrowse" => archives::browse(p()?),
+        "zipExtract" => archives::extract(v),
+        "stamp" => Ok(json!(transfer::stamp(Path::new(p()?))?)),
+        "undo" => transfer::undo(hwnd, v),
+        "control" => transfer::control(v),
+        "list" if v["filter"].is_object() => filtered_list(
+            p()?,
+            v["q"].as_str().unwrap_or("").trim(),
+            v["hidden"] == true,
+            cancel,
+            &v["filter"],
+        ),
         "list" => list(
             p()?,
             v["q"].as_str().unwrap_or("").trim(),
@@ -568,17 +618,9 @@ pub fn handle(hwnd: isize, v: &V, cancel: &AtomicBool) -> Out {
             Ok(V::Null)
         }
         "copy" | "cut" | "path" => set_clip(hwnd, &names(&v["files"])?, cmd),
-        "paste" => paste(hwnd, p()?),
-        "transfer" => shell_op(
-            hwnd,
-            &names(&v["files"])?,
-            p()?,
-            if v["moving"] == true {
-                FO_MOVE
-            } else {
-                FO_COPY
-            },
-        ),
+        "clipboardFiles" => clipboard_files(hwnd),
+        "finishCut" => finish_cut(hwnd, v["seq"].as_u64().unwrap_or(0) as u32),
+        "transfer" => transfer::run(v),
         "recycle" => shell_op(hwnd, &names(&v["files"])?, "", FO_DELETE),
         _ => Err("Unknown action".into()),
     }

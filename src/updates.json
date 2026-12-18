@@ -1,0 +1,64 @@
+[
+  {
+    "version": "0.4.2",
+    "date": "2026-12-18",
+    "title": "Release history in Ferrum",
+    "changes": [
+      "Click the version in the title bar or choose More → What’s new to see what changed in each build.",
+      "Read the full history offline. Expand any version below for its release notes."
+    ]
+  },
+  {
+    "version": "0.4.1",
+    "date": "2026-12-17",
+    "title": "A clearer Recycle Bin",
+    "changes": [
+      "See the total size and item count across all drives. Sort by name, deletion date or size, and search by original folder.",
+      "Restore individual items or empty the entire bin after confirmation. Emptying includes items hidden by a search."
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-12-17",
+    "title": "Downloads, file transfers and recovery",
+    "changes": [
+      "Downloads opens newest first, grouped by day using the Windows creation date. Grid view shows image and video thumbnails.",
+      "Undo file operations with Ctrl+Z. Track transfer speed and time remaining, pause, resume, cancel or retry.",
+      "Open folders refresh as files change. Reopen tabs and split panes on launch, and recover unsaved editor drafts after a crash.",
+      "Search by extension, size, date or file contents. Press Alt+Enter for Windows properties and permissions.",
+      "Browse, create and extract ZIP archives. Restore or permanently delete items in the Recycle Bin."
+    ]
+  },
+  {
+    "version": "0.3.3",
+    "date": "2026-12-17",
+    "title": "Black hole launch animation",
+    "changes": [
+      "Ferrum unfolds from a glowing black hole on launch and folds back into it on exit. Windows reduced motion settings skip these effects."
+    ]
+  },
+  {
+    "version": "0.3.2",
+    "date": "2026-12-17",
+    "title": "New closing animation",
+    "changes": [
+      "The window twists into a black hole when you close Ferrum, with a simpler animation when WebGL is unavailable."
+    ]
+  },
+  {
+    "version": "0.3.1",
+    "date": "2026-12-17",
+    "title": "Build number and window transitions",
+    "changes": [
+      "The title bar shows the installed version. Opening and closing animations follow your theme."
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-12-17",
+    "title": "Ferrum Editor",
+    "changes": [
+      "Edit text and code in tabs alongside your files, with syntax highlighting, find and replace, and a separate undo history for each document."
+    ]
+  }
+]

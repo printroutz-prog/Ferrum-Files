@@ -330,6 +330,7 @@ function syncState(update) {
   if (!note || update.view !== editor) return;
   note.state = update.state;
   if (update.docChanged) {
+    scheduleDrafts();
     const dirty = !update.state.doc.eq(note.saved);
     if (note.dirty !== dirty) {
       note.dirty = dirty;
@@ -370,12 +371,17 @@ function showDoc(d, focus = true) {
   editor.requestMeasure();
   if (focus) editor.focus();
 }
-function loadNote(path = null, raw = "") {
+function loadNote(path = null, raw = "", recovered = null) {
   const bom = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
   const eol = raw.match(/\r\n|\n|\r/)?.[0] || "\r\n";
   const base = raw.slice(bom.length).replace(/\r\n?/g, "\n");
   const lang = inferLanguage(path?.split("\\").pop() || "") || "Plain Text";
-  const state = engine.createState(base, lang, prefs.noteWrap, syncState);
+  const state = engine.createState(
+    recovered ?? base,
+    lang,
+    prefs.noteWrap,
+    syncState,
+  );
   const d = {
     path,
     raw,
@@ -383,10 +389,13 @@ function loadNote(path = null, raw = "") {
     bom,
     lang,
     state,
-    saved: state.doc,
-    dirty: false,
+    saved:
+      recovered == null
+        ? state.doc
+        : engine.createState(base, lang, prefs.noteWrap, syncState).doc,
+    dirty: recovered != null,
     wrap: prefs.noteWrap,
-    large: base.length > 1000000,
+    large: state.doc.length > 1000000,
     name: path ? "" : "Untitled-" + ++untitled,
   };
   if (
@@ -411,6 +420,7 @@ function remapEditorPaths(map) {
       d.modeChanged = true;
     }
   }
+  if (hasEdits()) scheduleDrafts();
   if (note && !pad.hidden) showDoc(note, false);
 }
 function hidePad() {
@@ -480,6 +490,7 @@ async function saveNote(asCopy = false) {
       if (!a.global && !a.tag && same(a.path, parent(dest))) load(a);
     editorTools();
     paintDocs();
+    writeDrafts().catch(toast);
     toast("Saved " + docName(d));
     return !d.dirty;
   } catch (e) {
@@ -530,6 +541,7 @@ async function closeDoc(d = note) {
   const i = docs.indexOf(d);
   if (i < 0) return;
   docs.splice(i, 1);
+  writeDrafts().catch(toast);
   if (!docs.length) {
     editor.destroy();
     editor = null;
@@ -616,6 +628,8 @@ async function requestExit(minimized = false) {
   try {
     for (const d of [...docs]) if (!(await canClose(d))) return;
     try {
+      saveSession();
+      await writeDrafts([], true).catch(toast);
       await leaveFerrum(minimized);
     } finally {
       send("close");

@@ -564,6 +564,37 @@ section,
 .canvas {
   position: relative;
 }
+.download-day {
+  position: absolute;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--text);
+}
+.download-day strong {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.download-day span {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--wash);
+  color: var(--accent);
+}
+.download-day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--edge);
+}
 .row,
 .card {
   position: absolute;

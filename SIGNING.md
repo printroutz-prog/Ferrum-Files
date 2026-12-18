@@ -1,6 +1,6 @@
 # Code signing policy
 
-Ferrum Files 0.3.3 is unsigned. No certificate has been issued to this project. The proposed service, subject to acceptance, is [SignPath.io](https://about.signpath.io/) with a certificate from [SignPath Foundation](https://signpath.org/).
+Ferrum Files 0.4.2 is unsigned. No certificate has been issued to this project. The proposed service, subject to acceptance, is [SignPath.io](https://about.signpath.io/) with a certificate from [SignPath Foundation](https://signpath.org/).
 
 [printroutz-prog](https://github.com/printroutz-prog) is the project maintainer, reviewer and signing approver. External changes require maintainer review. Every signing request requires separate manual approval. Maintainers must use multi-factor authentication on GitHub and SignPath.
 

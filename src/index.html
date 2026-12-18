@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Ferrum Files</title><style>/*STYLE*/
-/*PERSONAL*/</style>
+/*PERSONAL*/
+/*WORKSTYLE*/</style>
 </head>
 <body>
-<header><div id="brand"><img src="data:image/png;base64,__MARK__" alt="">Ferrum Files</div><div id="tabs"></div><div id="plus"></div><div id="drag"></div><span id="release" title="Ferrum Files · v__VERSION__">PRE-RELEASE<span id="version">v__VERSION__</span></span><div id="window"></div></header>
+<header><div id="brand"><img src="data:image/png;base64,__MARK__" alt="">Ferrum Files</div><div id="tabs"></div><div id="plus"></div><div id="drag"></div><button type="button" id="release" data-do="updates" aria-haspopup="dialog" aria-label="What’s new in Ferrum Files v__VERSION__" title="What’s new in Ferrum Files">PRE-RELEASE<span id="version">v__VERSION__</span><span aria-hidden="true">⌄</span></button><div id="window"></div></header>
 <nav><div id="history"></div><div id="address"></div><label id="find"><span id="glass"></span><input id="search" autocomplete="off" spellcheck="false" placeholder="Search"><span id="clear"></span></label></nav>
 <div id="bookmarks" hidden></div><main>
 <aside><div id="side"></div><div id="settings"></div></aside>
@@ -26,9 +27,11 @@
 <footer></footer><div id="menu" hidden></div><div id="toast" hidden></div>
 <dialog><form method="dialog"><h2></h2><p></p><input id="name" autocomplete="off" spellcheck="false"><div id="extra"></div><div id="actions"><button value="cancel" type="button">Cancel</button><button value="ok" class="primary">OK</button></div></form></dialog>
 <div id="veil" aria-hidden="true" hidden></div>
+<script type="application/json" id="updateData">/*UPDATES*/</script>
 <script>/*CODE*/
 /*NOTES*/
 /*COLLAPSE*/
+/*WORKSPACE*/
 boot().catch(startupError);</script>
 </body></html>
 
