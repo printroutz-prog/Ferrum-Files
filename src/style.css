@@ -1118,11 +1118,11 @@ dialog .fields {
   border-radius: 50%;
   pointer-events: none;
   background: #000;
-  border: 2px solid #fff0b8;
+  border: 2px solid color-mix(in srgb, var(--orbit), white 68%);
   box-shadow:
-    0 0 5px 2px #ffb851,
-    0 0 24px 5px #ff621d,
-    0 0 64px 16px #d6370b75;
+    0 0 5px 2px var(--orbit),
+    0 0 24px 5px var(--orbit),
+    0 0 64px 16px color-mix(in srgb, var(--orbit) 50%, transparent);
 }
 .lastOrbit::before,
 .lastOrbit::after {
@@ -1135,10 +1135,10 @@ dialog .fields {
   width: 390%;
   height: 74%;
   border-radius: 50%;
-  border-bottom: 1.4vmin solid #ffe4b9;
+  border-bottom: 1.4vmin solid color-mix(in srgb, var(--orbit), white 46%);
   box-shadow:
-    0 7px 12px #ff8b28,
-    inset 0 -5px 12px #ff6622;
+    0 7px 12px var(--orbit),
+    inset 0 -5px 12px var(--orbit);
   transform: rotate(-12deg);
 }
 .lastOrbit::after {

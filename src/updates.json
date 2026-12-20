@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.4.3",
+    "date": "2026-12-20",
+    "title": "Your colour, from launch to close",
+    "changes": [
+      "The black hole now uses your app colour for its glowing disk, ring and sparks on launch and exit.",
+      "Choose a preset or a custom colour in Settings and select Apply. The simpler animation follows your colour too."
+    ]
+  },
+  {
     "version": "0.4.2",
     "date": "2026-12-18",
     "title": "Release history in Ferrum",

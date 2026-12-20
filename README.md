@@ -1,4 +1,6 @@
-# Ferrum Files 0.4.2
+# Ferrum Files 0.4.3
+
+Choose an app colour in Settings and press Apply. The black hole uses that colour when you close Ferrum and when you next launch it. Both the WebGL animation and its simpler fallback support custom colours. Reduced motion still skips both transitions.
 
 [Download for Windows](https://printroutz-prog.github.io/PringleZ/#ferrum) · [Code signing policy](SIGNING.md) · [GPLv3](LICENSE)
 

@@ -5,6 +5,7 @@ precision highp float;
 uniform vec2 size;
 uniform sampler2D sheet;
 uniform float time;
+uniform vec3 glow;
 
 mat2 rot(float a) {
     float s = sin(a), c = cos(a);
@@ -25,6 +26,8 @@ float dust(vec2 p, float rate) {
 
 void main(){
     float t=time;
+    vec3 fire=pow(glow,vec3(1.65));
+    vec3 hot=mix(glow,vec3(1.),.48);
     float shortSide=min(size.x,size.y);
     vec2 screen=size/shortSide;
     vec2 p=(gl_FragCoord.xy-.5*size)/shortSide;
@@ -51,20 +54,20 @@ void main(){
     frame*=1.-.38*fall;
     frame*=1.-.69*birth*bell(d*.52);
     float warm=fall*bell((d-1.3)*.53);
-    frame=mix(frame,frame*vec3(1.35,.72,.45),warm);
+    frame=mix(frame,frame*(.15+1.22*glow),warm);
 
     // The uncovered sky darkens as the last light is absorbed.
-    vec3 sky=vec3(.009,.008,.022)+vec3(.05,.021,.072)*bell(r*3.);
+    vec3 sky=vec3(.009)+glow*.067*bell(r*3.);
     vec2 starP=rot(-.08*pull)*p*(1.+.34*fall);
-    sky+=vec3(.62,.71,.97)*dust(starP*55.,.925)*.73;
-    sky+=vec3(.94,.58,.31)*dust(starP*31.+19.,.955);
+    sky+=hot*dust(starP*55.,.925)*.73;
+    sky+=glow*dust(starP*31.+19.,.955);
     vec3 color=mix(sky,frame,sheetMask);
     if(birth>.0 && life>.0){
         vec2 q=rot(-.22)*p/max(radius,.0005);
         float a=atan(q.y,q.x);
         float halo=bell((d-1.)*1.65);
         color*=1.-birth*(1.-smoothstep(.99,1.18,d));
-        color+=birth*vec3(.18,.048,.012)*halo*smoothstep(.95,1.06,d);
+        color+=birth*(fire*.2)*halo*smoothstep(.95,1.06,d);
         // Front of an inclined accretion disk, and the far side appearing
         // twice where its light bends over and under the black centre.
         float arch=exp2(-q.x*q.x*.62);
@@ -84,22 +87,30 @@ void main(){
         float fine=bell((d-1.)*61.);
         float ring=bell((d-1.)*16.);
         float echo=bell((length(vec2(q.x,lower*5.))-1.7)*2.5)*smoothstep(.98,1.08,d)*front;
-        vec3 plasma=vec3(1.4,.40,.062)*bands+vec3(.68,.61,.43)*bands*bands;
-        plasma+=vec3(1.,.41,.11)*(fine+ring*.7+.42*echo);
-        plasma+=vec3(.62,.64,.63)*fine;
-        plasma+=vec3(.81,.19,.022)*bell(q.y*3.)*bell(q.x*.39)*smoothstep(.95,1.15,d)*.42;
+        vec3 plasma=(1.32*fire)*bands+(.68*hot)*bands*bands;
+        plasma+=glow*(fine+ring*.7+.42*echo);
+        plasma+=vec3(.63)*fine;
+        plasma+=(.79*fire)*bell(q.y*3.)*bell(q.x*.39)*smoothstep(.95,1.15,d)*.42;
         color+=birth*plasma;
         // Sparse glowing trails follow shrinking orbits outside the disk.
         float bandIndex=floor(d*20.);
         float seed=hash(vec2(bandIndex,2.7));
         float theta=a+2.*log(d+1.)-t*4.8/(d+.1)+seed*6.28;
         float spark=bell((fract(theta*1.91)-.5)*17.)*bell((fract(d*20.)-.5)*3.);
-        color+=vec3(.94,.45,.14)*spark*step(.66,seed)*smoothstep(1.1,1.55,d)*bell(d*.26)*birth;
+        color+=glow*spark*step(.66,seed)*smoothstep(1.1,1.55,d)*bell(d*.26)*birth;
     }
     color*=1.-smoothstep(.918,1.,t);
     gl_FragColor=vec4(color,1.);
 }
 `;
+
+// Use the saved picker colour, independent of text contrast or light mode.
+function orbitColour() {
+  const rgb = validAccent(prefs.accent).slice(1).match(/../g).map(x => parseInt(x, 16));
+  const peak = Math.max(...rgb);
+  // Lift dark colours while retaining hue. Pure black becomes a silver rim.
+  return peak ? rgb.map(n => Math.round(n * Math.max(1, 175 / peak))) : [175,175,175];
+}
 
 function createHorizon(canvas) {
   const attrs = {
@@ -139,6 +150,7 @@ function createHorizon(canvas) {
     canvas.height = Math.round(h * scale);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(program);
+    gl.uniform3fv(gl.getUniformLocation(program, "glow"), orbitColour().map(n => n / 255));
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(
       gl.ARRAY_BUFFER,
@@ -199,6 +211,7 @@ async function simpleCollapse(reverse) {
   root.style.backgroundColor = "#030207";
   const disk = document.createElement("div");
   disk.className = "lastOrbit";
+  disk.style.setProperty("--orbit", "rgb(" + orbitColour().join(" ") + ")");
   disk.setAttribute("aria-hidden", "true");
   root.appendChild(disk);
   const motion = document.body.animate(

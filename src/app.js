@@ -2488,6 +2488,7 @@ async function boot() {
   places = data.places;
   home = places[0][1];
   Object.assign(prefs, data.prefs || {});
+  appearance(prefs);
   const listing = startTabs(data.start);
   recoverEditor().catch(toast);
   const storage = api("drives").then((items) => {
